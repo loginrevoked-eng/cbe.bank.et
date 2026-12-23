@@ -59,6 +59,7 @@ def generate_receipt(receipt_in: ReceiptRequest):
     sender = users.fetch_user(receipt_in.user_id)
     if sender is None:
         raise HTTPException(status_code=404, detail=f"User {receipt_in.user_id} not found")
+
     receipt_in.sender.account = sender.account
     receipt_in.sender.name = f"{sender.first_name} {sender.last_name}".strip()
 
@@ -66,6 +67,7 @@ def generate_receipt(receipt_in: ReceiptRequest):
         receiver = users.fetch_user(receipt_in.receiver_id)
         if receiver is None:
             raise HTTPException(status_code=404, detail=f"Receiver {receipt_in.receiver_id} not found")
+
         receipt_in.receiver.account = receiver.account
         receipt_in.receiver.name = f"{receiver.first_name} {receiver.last_name}".strip()
 
@@ -75,32 +77,40 @@ def generate_receipt(receipt_in: ReceiptRequest):
         config.credentials.receipt_id_generation_secret,
         transaction_id_prefix="FT",
     )
+
     pdf_path = receipt.pdf_file()
     qr_path = receipt.qr_file()
 
     try:
-        converter.convert(render_pdf_template(receipt, config))
-        converter.save(pdf_path)
+        # converter.convert(render_pdf_template(receipt, config))
+        # converter.save(pdf_path)
 
-        s3_client.upload_file(pdf_path, "pdf")
-        receipt.pdf_url = s3_client.get_direct_url(pdf_path, "pdf")
-        receipt.qr_text = receipt.pdf_url
-        receipt.qrcode(path=qr_path)
-        s3_client.upload_file(qr_path, "qrcode")
-        receipt.qr_url = s3_client.get_direct_url(qr_path, "qrcode")
+        try:
+            # s3_client.upload_file(pdf_path, "pdf")
+            # receipt.pdf_url = s3_client.get_direct_url(pdf_path, "pdf")
+            # receipt.qr_text = receipt.pdf_url
+            # receipt.qrcode(path=qr_path)
+            # s3_client.upload_file(qr_path, "qrcode")
+            # receipt.qr_url = s3_client.get_direct_url(qr_path, "qrcode")
+            pass
+        except S3Error as exc:
+            print(f"WARNING: S3 upload failed: {exc}")
 
-    except Html2PdfError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
     finally:
         Path(pdf_path).unlink(missing_ok=True)
         Path(qr_path).unlink(missing_ok=True)
 
     db_manager.save_receipt(receipt)
     current_balance = users.update_balance(receipt.user_id, -receipt.total_debited)
+
     if receipt_in.receiver_id:
         recent_transfers.record(receipt_in.user_id, receipt_in.receiver_id)
-    return {"status": "success", "current_balance":current_balance, "transaction_id": receipt.transaction_id}
 
+    return {
+        "status": "success",
+        "current_balance": current_balance,
+        "transaction_id": receipt.transaction_id,
+    }
 
 @app.get("/api/transactions/{transaction_id}")
 def get_transaction(transaction_id: str):
