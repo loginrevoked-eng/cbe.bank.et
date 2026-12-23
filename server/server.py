@@ -89,7 +89,7 @@ def generate_receipt(receipt_in: ReceiptRequest):
         s3_client.upload_file(qr_path, "qrcode")
         receipt.qr_url = s3_client.get_direct_url(qr_path, "qrcode")
 
-    except (Html2PdfError, S3Error) as exc:
+    except Html2PdfError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     finally:
         Path(pdf_path).unlink(missing_ok=True)
